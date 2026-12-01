@@ -37,6 +37,8 @@ SUPABASE_SERVICE_ROLE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"].strip()
 PUBLIC_BASE_URL = (os.getenv("PUBLIC_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
 SETUP_KEY = os.getenv("SETUP_KEY", "").strip()
 SUPPORT_USERNAME = (os.getenv("COACH_USERNAME") or "Borhan_SK").strip().lstrip("@")
+KEEPALIVE = os.getenv("KEEPALIVE", "1").lower() not in ("0", "false", "no", "off")
+KEEPALIVE_SECONDS = max(300, int(os.getenv("KEEPALIVE_SECONDS", "480")))
 AUTO_SET_WEBHOOK = os.getenv("AUTO_SET_WEBHOOK", "1").lower() not in ("0", "false", "no", "off")
 TELEGRAM_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 HOOK_PATH = hashlib.sha256((BOT_TOKEN + ":" + WEBHOOK_SECRET).encode()).hexdigest()[:40]
@@ -1937,7 +1939,8 @@ def webhook(path_token: str):
 
 
 def _check_setup_key():
-    return bool(SETUP_KEY) and hmac.compare_digest(request.args.get("key", ""), SETUP_KEY)
+    key = os.getenv("SETUP_KEY", "").strip()
+    return bool(key) and hmac.compare_digest(request.args.get("key", ""), key)
 
 
 def register_commands():
@@ -1992,8 +1995,19 @@ def init_webhook():
     register_commands()
 
 
+def _keepalive_loop():
+    while True:
+        time.sleep(KEEPALIVE_SECONDS)
+        if PUBLIC_BASE_URL:
+            try:
+                requests.get(PUBLIC_BASE_URL + "/health", timeout=(3, 8))
+            except Exception:
+                log.debug("Keepalive ping failed", exc_info=True)
+
 
 init_webhook()
+if KEEPALIVE and PUBLIC_BASE_URL:
+    threading.Thread(target=_keepalive_loop, name="fitbot-keepalive", daemon=True).start()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.getenv("PORT", "10000")))
