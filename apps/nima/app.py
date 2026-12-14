@@ -666,23 +666,14 @@ def route(call, uid, d):
             if not cat: return ui(uid, x(uid, "این دسته در دسترس نیست.", "This category is unavailable."), K(back_row(uid, "buy")), call)
             group = [pl for pl in plans if pl.get("category_id") == cid]
             rows = [pbtn(pl) for pl in group] + [back_row(uid, "buy")]
-            price_text = "\n\n".join(plan_line(uid, pl, discount) for pl in group)
-            return ui(uid, f"📁 <b>{esc(cat['name'])}</b>\n\n{price_text}\n\n" + x(uid, "سرویس مورد نظرت را انتخاب کن:", "Choose your service:"), K(*rows), call)
+            return ui(uid, f"📁 <b>{esc(cat['name'])}</b>\n\n" + x(uid, "سرویس مورد نظرت را انتخاب کن:", "Choose your service:"), K(*rows), call)
         if cats:
             rows = [[(f"📁 {c['name']}", f"bc:{c['id']}")] for c in cats]
             rows += [pbtn(pl) for pl in plans if not pl.get("category_id")] + [back_row(uid)]
-            all_prices = []
-            for cat in cats:
-                group = [pl for pl in plans if pl.get("category_id") == cat["id"]]
-                if group: all_prices.append(f"📁 <b>{esc(cat['name'])}</b>\n" + "\n".join(plan_line(uid, pl, discount) for pl in group))
-            other = [pl for pl in plans if not pl.get("category_id")]
-            if other: all_prices.append(x(uid, "📁 <b>سایر سرویس‌ها</b>", "📁 <b>Other services</b>") + "\n" + "\n".join(plan_line(uid, pl, discount) for pl in other))
             intro = x(uid, "🛒 دسته‌بندی مورد نظرت را انتخاب کن:", "🛒 Choose a category:")
-            txt = intro + ("\n\n" + "\n\n".join(all_prices) if all_prices else "")
-            return ui(uid, txt, K(*rows), call)
+            return ui(uid, intro, K(*rows), call)
         rows = [pbtn(pl) for pl in plans] + [back_row(uid)]
-        price_text = "\n\n".join(plan_line(uid, pl, discount) for pl in plans)
-        return ui(uid, x(uid, "🛒 سرویس مورد نظرت را انتخاب کن:", "🛒 Choose your service:") + "\n\n" + price_text, K(*rows), call)
+        return ui(uid, x(uid, "🛒 سرویس مورد نظرت را انتخاب کن:", "🛒 Choose your service:"), K(*rows), call)
     if p[0] == "b":
         pl = sel("plans", id=int(p[1]), active=True)
         if not pl: return
@@ -1414,3 +1405,4 @@ if __name__ == "__main__":
     else:   # local test with polling
         bot.remove_webhook()
         bot.infinity_polling()
+
