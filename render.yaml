@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: borhan-multi-bot
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
