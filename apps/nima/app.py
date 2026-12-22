@@ -933,10 +933,70 @@ def admin_route(call, uid, p):
 
     if not is_admin(uid): return   # everything below: admin/owner only
     if a == "test":
+        st_clear(uid)
         count = test_config_count()
         txt = x(uid, f"🎁 <b>مخزن کانفیگ تست</b>\n\n📦 تعداد کانفیگ‌های باقی‌مانده: <b>{count}</b>\nهر کاربر فقط یک کانفیگ دریافت می‌کند و کانفیگ بعد از تخصیص از مخزن حذف می‌شود.",
                 f"🎁 <b>Test config inventory</b>\n\n📦 Remaining configs: <b>{count}</b>\nEach user can claim one config; a config is removed as soon as it is assigned.")
-        return ui(uid, txt, K([(x(uid, "➕ افزودن کانفیگ تست", "➕ Add test configs"), "a:ta")], [(x(uid, "🔄 بروزرسانی موجودی", "🔄 Refresh stock"), "a:test")], back_row(uid, "a:main")), call)
+        return ui(uid, txt, K([(x(uid, "➕ افزودن کانفیگ تست", "➕ Add test configs"), "a:ta")],
+                              [(x(uid, "📝 مدیریت / ویرایش / حذف", "📝 Manage / edit / delete"), "a:tl:0")],
+                              [(x(uid, "🔄 بروزرسانی موجودی", "🔄 Refresh stock"), "a:test")],
+                              back_row(uid, "a:main")), call)
+    if a == "tl":
+        st_clear(uid)
+        page = max(0, int(p[2])) if len(p) > 2 else 0
+        page_size = 10
+        total = test_config_count()
+        pages = max(1, (total + page_size - 1) // page_size)
+        page = min(page, pages - 1)
+        configs = sel("test_configs", order="id.asc", limit=page_size, raw={"offset": str(page * page_size)})
+        txt = x(uid, f"📝 <b>مدیریت مخزن کانفیگ تست</b>\n📦 موجودی: <b>{total}</b>\nصفحه {page + 1} از {pages}\nبرای هر کانفیگ، ویرایش یا حذف را انتخاب کن:",
+                f"📝 <b>Manage test config inventory</b>\n📦 Stock: <b>{total}</b>\nPage {page + 1} of {pages}\nChoose edit or delete for each config:")
+        buttons = []
+        if configs:
+            for item in configs:
+                cfg_preview = " ".join(str(item.get("config") or "").split())[:65]
+                if len(str(item.get("config") or "")) > 65: cfg_preview += "…"
+                txt += f"\n\n<b>#{item['id']}</b>  <code>{esc(cfg_preview)}</code>"
+                buttons.append([
+                    (f"✏️ {x(uid, 'ویرایش', 'Edit')} #{item['id']}", f"a:te:{item['id']}:{page}"),
+                    (f"🗑 {x(uid, 'حذف', 'Delete')} #{item['id']}", f"a:td:{item['id']}:{page}")
+                ])
+        else:
+            txt += "\n\n" + x(uid, "مخزن خالی است.", "The inventory is empty.")
+        nav = []
+        if page > 0: nav.append((x(uid, "⬅️ قبلی", "⬅️ Previous"), f"a:tl:{page - 1}"))
+        if page < pages - 1: nav.append((x(uid, "بعدی ➡️", "Next ➡️"), f"a:tl:{page + 1}"))
+        if nav: buttons.append(nav)
+        buttons.append(back_row(uid, "a:test"))
+        return ui(uid, txt, K(*buttons), call)
+    if a == "te":
+        config_id = int(p[2])
+        page = max(0, int(p[3])) if len(p) > 3 else 0
+        rows = sel("test_configs", id=config_id)
+        if not rows:
+            return ui(uid, x(uid, "⚠️ این کانفیگ دیگر در مخزن موجود نیست.", "⚠️ This config is no longer in the inventory."),
+                      K(back_row(uid, f"a:tl:{page}")), call)
+        st_set(uid, {"s": "test_edit", "tid": config_id, "page": page})
+        return ui(uid, x(uid, f"✏️ <b>ویرایش کانفیگ #{config_id}</b>\nکانفیگ فعلی:\n<code>{esc(str(rows[0].get('config') or '')[:500])}</code>\n\nمتن کامل کانفیگ جدید را در یک پیام بفرست. برای حفظ ساختار چندخطی، آن را کامل ارسال کن.",
+                         f"✏️ <b>Edit config #{config_id}</b>\nCurrent config:\n<code>{esc(str(rows[0].get('config') or '')[:500])}</code>\n\nSend the complete replacement config in one message. Multi-line configs are supported."),
+                  K(back_row(uid, f"a:tl:{page}")), call)
+    if a == "td":
+        config_id = int(p[2])
+        page = max(0, int(p[3])) if len(p) > 3 else 0
+        rows = sel("test_configs", id=config_id)
+        if not rows:
+            return admin_route(call, uid, ["a", "tl", str(page)])
+        preview = " ".join(str(rows[0].get("config") or "").split())[:90]
+        txt = x(uid, f"⚠️ <b>حذف کانفیگ #{config_id}؟</b>\n<code>{esc(preview)}</code>\n\nاین کار قابل بازگشت نیست.",
+                f"⚠️ <b>Delete config #{config_id}?</b>\n<code>{esc(preview)}</code>\n\nThis action cannot be undone.")
+        return ui(uid, txt, K([(x(uid, "✅ بله، حذف شود", "✅ Yes, delete"), f"a:tdok:{config_id}:{page}"),
+                              (x(uid, "❌ انصراف", "❌ Cancel"), f"a:tl:{page}")]), call)
+    if a == "tdok":
+        config_id = int(p[2])
+        page = max(0, int(p[3])) if len(p) > 3 else 0
+        if sel("test_configs", id=config_id):
+            rm("test_configs", {"id": config_id})
+        return admin_route(call, uid, ["a", "tl", str(page)])
     if a == "ta":
         st_set(uid, {"s": "test_add"})
         return ui(uid, x(uid, "➕ کانفیگ‌ها را به‌صورت متن بفرست. لینک‌ها را هرکدام در یک خط قرار بده؛ اگر کانفیگ چندخطی/JSON داری، آن را کامل بفرست و بین کانفیگ‌های جداگانه یک خط --- قرار بده.",
@@ -1233,6 +1293,18 @@ def h_msg(m):
                 except Exception: pass
             return send(uid, "✅")
         if not is_admin(uid): return
+        if s == "test_edit":
+            if not txt: return send(uid, x(uid, "⚠️ کانفیگ جدید باید به‌صورت متن ارسال شود.", "⚠️ The replacement config must be sent as text."))
+            config_id = int(st.get("tid") or 0)
+            page = max(0, int(st.get("page") or 0))
+            if not sel("test_configs", id=config_id):
+                st_clear(uid)
+                return send(uid, x(uid, "⚠️ این کانفیگ از مخزن حذف شده است؛ فهرست را دوباره بررسی کن.", "⚠️ This config has been removed; please refresh the inventory list."),
+                            K(back_row(uid, f"a:tl:{page}")))
+            upd("test_configs", {"id": config_id}, {"config": txt})
+            st_clear(uid)
+            return send(uid, x(uid, f"✅ کانفیگ #{config_id} با موفقیت ویرایش شد.", f"✅ Config #{config_id} updated successfully."),
+                        K(back_row(uid, f"a:tl:{page}")))
         if s == "test_add":
             if not txt: return send(uid, x(uid, "⚠️ کانفیگ‌ها باید به‌صورت متن ارسال شوند.", "⚠️ Configs must be sent as text."))
             if re.search(r"\n\s*-{3,}\s*\n", txt):
